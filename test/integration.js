@@ -3,12 +3,13 @@
 const { readFileSync } = require('fs')
 const { resolve } = require('path')
 const { spawnSync } = require('child_process')
-const { statSync, rm } = require('fs')
+const { statSync, rm, rmSync } = require('fs')
 const { dirname } = require('path')
 const c8Path = require.resolve('../bin/c8')
 const nodePath = process.execPath
 const tsNodePath = './node_modules/.bin/ts-node'
 const chaiJestSnapshot = require('chai-jest-snapshot')
+const { supportsMixedModuleHooks } = require('../lib/node-features')
 
 require('chai')
   .use(chaiJestSnapshot)
@@ -484,6 +485,49 @@ beforeEach(function () {
           ])
           output.toString('utf8').should.matchSnapshot()
         })
+
+        it('skips runtime transpiled files with a warning when process is not started by c8', () => {
+          const tempDirectory = `tmp/ts-node-external-${mergeAsync}`
+          rmSync(tempDirectory, { recursive: true, force: true })
+          spawnSync(nodePath, [
+            tsNodePath,
+            require.resolve('./fixtures/ts-node-basic.ts')
+          ], {
+            env: {
+              ...process.env,
+              // Test suite itself may run under c8, don't inherit its preload
+              NODE_OPTIONS: '',
+              NODE_V8_COVERAGE: tempDirectory
+            }
+          })
+          const { output } = spawnSync(nodePath, [
+            c8Path,
+            'report',
+            '--exclude="test/*.js"',
+            `--temp-directory=${tempDirectory}`,
+            `--merge-async=${mergeAsync}`
+          ])
+          output.toString('utf8').replace(/^ {2}- .*ts-node-basic\.ts$/m, '  - ts-node-basic.ts').should.matchSnapshot()
+        })
+      })
+      describe('tsx', () => {
+        it('captures code transpiled by ESM loader hooks', function () {
+          // Capturing code of ES modules requires module.registerHooks() that works with tsx
+          if (!supportsMixedModuleHooks()) return this.skip()
+
+          const { output } = spawnSync(nodePath, [
+            c8Path,
+            '--exclude="test/*.js"',
+            '--temp-directory=tmp/tsx',
+            '--extension=.mts',
+            '--clean=true',
+            `--merge-async=${mergeAsync}`,
+            nodePath,
+            '--import=tsx',
+            require.resolve('./fixtures/tsx/main.mts')
+          ])
+          output.toString('utf8').should.matchSnapshot()
+        })
       })
       // See: https://github.com/bcoe/c8/issues/232
       it("does not attempt to load source map URLs that aren't", () => {
@@ -530,7 +574,10 @@ beforeEach(function () {
         output.toString('utf8').should.matchSnapshot()
       })
 
-      it('reports coverage for unloaded ts files as 0 for line, branch and function when using ts-node', () => {
+      it('reports coverage for unloaded ts files as 0 for line, branch and function when using ts-node', function () {
+        // module.stripTypeScriptTypes() is required for parsing the unloaded TypeScript files
+        if (!require('module').stripTypeScriptTypes) return this.skip()
+
         const { output } = spawnSync(nodePath, [
           c8Path,
           '--temp-directory=tmp/all-ts-node',

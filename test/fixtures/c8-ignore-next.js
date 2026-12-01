@@ -1,5 +1,5 @@
 const a = 99
-const b = true ? 1 /* c8 ignore next */ : 2
+const b = true ? 1 : /* c8 ignore next */ 2
 if (true) {
   console.info('covered')
 /* c8 ignore next 3 */

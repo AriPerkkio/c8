@@ -25,6 +25,11 @@ async function run () {
 
     await mkdir(argv.tempDirectory, { recursive: true })
     process.env.NODE_V8_COVERAGE = argv.tempDirectory
+    // Captures code of runtime transpiled modules, see lib/capture.cjs
+    const capture = `--require ${JSON.stringify(require.resolve('../lib/capture.cjs'))}`
+    if (!(process.env.NODE_OPTIONS || '').includes(capture)) {
+      process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, capture].filter(Boolean).join(' ')
+    }
     foregroundChild(hideInstrumenterArgs(argv), async () => {
       try {
         await outputReport(argv)

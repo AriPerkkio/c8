@@ -143,16 +143,42 @@ Sometimes you might find yourself wanting to ignore uncovered portions of your
 codebase. For example, perhaps you run your tests on Linux, but
 there's some logic that only executes on Windows.
 
-To ignore lines, blocks, and functions, use the special comment:
+c8 supports the [ignore hints of nyc / istanbul](https://github.com/istanbuljs/nyc#parsing-hints-ignoring-lines).
+The `c8`, `v8`, `istanbul` and `node:coverage` keywords can be used interchangeably:
 
-`/* c8 ignore next */`.
+* `/* c8 ignore next */`: ignore the next _thing_ in the source code: statement, function, branch etc.
+* `/* c8 ignore next N */`: ignore the line of the comment and the _N_ lines after it.
+* `/* c8 ignore if */`: ignore the if-branch of the next if-statement.
+* `/* c8 ignore else */`: ignore the else-branch of the next if-statement.
+* `/* c8 ignore file */`: ignore the entire file. This should be placed at the top of the file.
+* `/* c8 ignore start */` and `/* c8 ignore stop */`: ignore all lines in between.
 
-### Ignoring the next line
+### Ignoring the next statement
 
 ```js
 const myVariable = 99
 /* c8 ignore next */
 if (process.platform === 'win32') console.info('hello world')
+```
+
+### Ignoring a function
+
+```js
+/* c8 ignore next */
+function windowsOnly () {
+  console.info('hello world')
+}
+```
+
+### Ignoring a branch
+
+```js
+/* c8 ignore else */
+if (process.platform === 'darwin') {
+  console.info('hello macOS')
+} else {
+  console.info('hello world')
+}
 ```
 
 ### Ignoring the next N lines
@@ -175,17 +201,38 @@ function dontMindMe() {
 /* c8 ignore stop */
 ```
 
-### Ignoring a block on the current line
+### Ignoring a branch of an expression
 
 ```js
 const myVariable = 99
-const os = process.platform === 'darwin' ? 'OSXy' /* c8 ignore next */ : 'Windowsy'
+const os = process.platform === 'darwin' ? 'OSXy' : /* c8 ignore next */ 'Windowsy'
 ```
+
+> [!NOTE]
+> Prior to c8 v13, `/* c8 ignore next */` without a count ignored the next line. It now ignores the next
+> statement, function or branch, regardless of how many lines it spans. The hint must be placed directly
+> before the code it ignores: in expressions, after operators such as `:`, `&&` and `||`.
+> `/* c8 ignore next N */` with a count still ignores lines.
+
+## Runtime transpilers
+
+c8 converts V8 coverage to Istanbul format using [`ast-v8-to-istanbul`](https://github.com/AriPerkkio/ast-v8-to-istanbul),
+which needs the code that V8 actually executed. When code is transpiled at runtime, e.g. by
+`ts-node`, `tsx` or `@babel/register`, the executed code never touches the file system. To support
+these tools, c8 preloads a small module into the processes it starts (via `NODE_OPTIONS`) that
+captures the transpiled code.
+
+Note that this only works when the process is started by c8. When coverage is collected by setting
+`NODE_V8_COVERAGE` manually, files that were transpiled at runtime are skipped with a warning.
 
 ## Supported Node.js Versions
 
 c8 uses [native V8 coverage](https://github.com/nodejs/node/pull/22527),
-make sure you're running Node.js `>= 12`.
+see `engines` of `package.json` for supported Node.js versions. Some features depend on newer Node.js versions:
+
+* Capturing code of ES modules that are transpiled by loader hooks, e.g. `tsx`, requires Node.js `^22.23.2 || >= 24.11.1`.
+  Older versions crash when synchronous and asynchronous module hooks are used together, so c8 does not capture ES modules on them.
+* Reporting coverage of uncovered TypeScript files with `--all` requires Node.js `>= 22.13`.
 
 ## Contributing to `c8`
 
